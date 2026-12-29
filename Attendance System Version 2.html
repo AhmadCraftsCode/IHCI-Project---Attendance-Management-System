@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Attendance System Version 2</title>
+<meta name="claude:search" content="A clickable prototype of a student attendance management system with student, teacher and admin roles. Mark attendance, view history, request corrections, review requests and preview reports using sample data.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#eef1f7;--card:#fff;--ink:#111827;--mute:#4b5563;--line:#c9d0dc;--blue:#1d4ed8;--green:#166534;--red:#b91c1c;--amber:#92400e;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+*{box-sizing:inherit}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:460px;margin:auto;padding:16px}main.wide{max-width:1000px}
+h1{font-size:24px;margin:4px 0 14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+button,input,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:8px 14px}
+input,select,textarea{width:100%;margin:4px 0 10px}
+button{cursor:pointer}button:disabled{opacity:.45;cursor:default}
+.go{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.between{justify-content:space-between}
+.P{color:var(--green)}.A{color:var(--red)}.L,.E,.warn{color:var(--amber)}
+.on.P{background:var(--green);color:#fff}.on.A{background:var(--red);color:#fff}.on{font-weight:700;border-width:2px}
+small{color:var(--mute);display:block}.big{font-size:30px;font-weight:700}
+nav{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}nav button[aria-current]{border-color:var(--blue);color:var(--blue);font-weight:700}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:9px;border-bottom:1px solid var(--line);white-space:nowrap}
+.sticky{position:sticky;bottom:env(safe-area-inset-bottom,0);background:var(--card);box-shadow:0 -4px 12px #0002}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));max-width:420px;margin:auto;background:var(--ink);color:#fff;padding:12px 16px;border-radius:12px;display:none}
+main{background:var(--bg)}
+@media(min-width:600px){body{background:#dbe1ec;padding:20px}main{max-width:390px;min-height:780px;border:2px solid var(--ink);border-radius:32px;display:flex;flex-direction:column}main.wide{max-width:1100px;min-height:640px;border-radius:16px}}
+main.wide{max-width:1100px}
+.tabs{position:sticky;bottom:env(safe-area-inset-bottom,0);margin-top:auto;background:var(--card);justify-content:space-around;border-top:1px solid var(--line);padding:8px;border-radius:12px}.tabs button{border:0}
+.side{display:grid;grid-template-columns:170px minmax(0,1fr);gap:20px}.side nav{flex-direction:column;justify-content:flex-start}
+@media(max-width:700px){.side{display:block}.side nav{flex-direction:row}}
+.logo{width:72px;height:72px;border:3px solid var(--blue);color:var(--blue);border-radius:50%;margin:24px auto 8px;display:grid;place-items:center;font-size:34px}
+.center{text-align:center}.full{width:100%;margin-bottom:8px}.filters{display:flex;gap:6px}.filters select{padding:6px;font-size:14px}
+.line{border-left:2px solid var(--line);padding-left:14px;margin-left:6px}.line div{padding:6px 0}
+</style></head><body><main id="app"></main><div id="toast" role="status"></div>
+<script>
+const names=["Ahmed Khan","Bisma Shah","Hamza Ali","Mariam Fatima","Omar Farooq","Zainab Raza","Ali Ahmed","Ali Ahmad"];
+const word={P:"Present",A:"Absent",L:"Late",E:"Excused"},icon={P:"✓",A:"✕",L:"◷",E:"◆"};
+let role,view="login",marks={},offline=false,priv=true,cards=false,idx=0,q="",filt="",done="Not marked",cancelled=false,below=false,subs=[],preview=false,sel=0;
+let hist=[{d:"Mon 28 Dec",c:"CSC-301",s:"A",changed:true},{d:"Thu 24 Dec",c:"CSC-305",s:"P"},{d:"Mon 21 Dec",c:"CSC-301",s:"P"},{d:"Thu 17 Dec",c:"CSC-305",s:"A"}];
+let reqs=[],past=[],pending="",notes={},fc="",fd="",from="2026-09-01",to="2026-12-28";
+function ask(k){if(pending==k){pending="";return true}pending=k;render();return false}
+function allP(){if(count("A")+count("L")+count("E")&&!ask("all"))return;past.push({...marks});names.forEach((n,i)=>marks[i]="P");render()}
+function undo(){if(past.length){marks=past.pop();pending="";render()}}
+const $=id=>document.getElementById(id);
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const badge=s=>`<b class="${s}">${icon[s]} ${word[s]}</b>`;
+const btn=(label,act,cls="")=>`<button class="${cls}" onclick="${act}">${label}</button>`;
+function toast(t){const e=$("toast");e.textContent=t;e.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display="none",2800)}
+function go(v){view=v;q="";filt=fc=fd="";pending="";render();scrollTo(0,0)}
+const menus={student:[["home","Home"],["history","History"],["requests","Requests"]],teacher:[["classes","Today"]],admin:[["review","Requests"],["reports","Reports"],["access","Class access"]]};
+function nav(){return `<nav>${menus[role].map(([v,l])=>`<button ${view==v?'aria-current="page"':""} onclick="go('${v}')">${l}</button>`).join("")}${btn("Log out","role=null;go('login')")}</nav>`}
+function login(){const r={student:"student",teacher:"teacher",admin:"admin"}[$("uid").value.trim().toLowerCase()];
+if(!r||$("pw").value!="1234"){$("err").textContent="ID or password is incorrect";return}role=r;go(menus[r][0][0])}
+const course=(n,a,h)=>{const miss=Math.floor(a/.75-h),need=Math.ceil(3*h-4*a);return `<div class="card"><b>${n}</b><div class="big">${Math.round(a/h*100)}%</div><small>${a} of ${h} attended</small>${miss>=0?`You can miss ${miss} more classes`:`<b class="warn">⚠ Below minimum: attend the next ${need} classes</b>`}</div>`};
+function rows(){const list=hist.filter(x=>(x.c+x.d).toLowerCase().includes(q.toLowerCase())&&(!filt||x.s==filt)&&(!fc||x.c==fc)&&(!fd||x.d==fd));
+return list.map(x=>`<div class="card"><div class="row between"><span>${x.d}, ${x.c}</span>${badge(x.s)}</div>${x.changed?"<small>Changed by teacher, Mon 4:10 PM (was Present)</small>":""}${x.s!="P"?btn("Request correction",`sel=${hist.indexOf(x)};go('correct')`):""}</div>`).join("")||`<div class="card">No records found. ${btn("Clear filters","go('history')")}</div>`}
+function send(){const h=hist[sel],r=$("why").value.trim();if(!r){toast("Write a reason first");return}
+if(reqs.some(x=>x.i==sel&&x.state=="Under review")){toast("A request for this class is already under review");return}
+reqs.push({i:sel,want:$("want").value,why:r,state:"Under review"});go('requests');toast("Request submitted")}
+function decide(i,ok){const r=reqs[i],note=(notes[i]||"").trim();if(!ok&&!note){toast("Give a reason to reject");return}if(ok&&!ask("ok"+i))return;
+r.state=ok?"Approved":"Rejected";r.note=note;if(ok){hist[r.i].s=r.want;hist[r.i].changed=false}render();toast("Request "+r.state.toLowerCase())}
+function mark(i,s){past.push({...marks});pending="";marks[i]=s;if(done!="Not marked")done="Edited, not submitted";render()}
+const picks=(i,list)=>list.map(s=>btn(s,`mark(${i},'${s}')`,s+((marks[i]||"")==s?" on":""))).join("");
+const more=i=>`<select style="width:auto;margin:0" aria-label="Late or excused" onchange="mark(${i},this.value)"><option value="">⋯</option>${["L","E"].map(s=>`<option value="${s}" ${marks[i]==s?"selected":""}>${word[s]}</option>`).join("")}</select>`;
+const count=s=>Object.values(marks).filter(v=>v==s).length;
+function studentRows(){return names.map((n,i)=>[n,i]).filter(([n,i])=>(n+" CS-"+(11+i)).toLowerCase().includes(q.toLowerCase())).map(([n,i])=>`<div class="card row between"><span><b>CS-${11+i}</b><small>${n}</small></span><span class="row">${picks(i,["P","A"])}${more(i)}</span></div>`).join("")}
+function submit(){if(offline){done="Not yet sent";toast("Saved on this device. Not yet sent.")}else{const t=new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});done="Submitted at "+t;toast("Attendance saved at "+t)}go('classes')}
+const table=(head,body)=>`<div class="scroll card"><table><tr>${head.map(h=>`<th>${h}</th>`).join("")}</tr>${body}</table></div>`;
+const screens={
+login:()=>`<div class="logo">◷</div><h1 class="center">Attendance System</h1><div class="card"><label>University ID<input id="uid" autocomplete="off"></label><label>Password<input id="pw" type="password"></label><label class="row"><input type="checkbox" style="width:auto;min-height:0" onchange="$('pw').type=this.checked?'text':'password'">Show password</label><p class="A" id="err" role="alert"></p>${btn("Log in","login()","go full")}${btn("Forgot password?","toast('Ask the admin office to reset it')")}<small>Demo IDs: student, teacher or admin. Password: 1234</small></div>`,
+home:()=>`<div class="row between"><h1>Hi, Hamza</h1>${btn("🔔","go('history')")}</div>${hist[0].s=="A"?`<div class="card"><b class="warn">⚠ Monday's CSC-301 changed: Present → Absent</b><br>${btn("View","go('history')")}</div>`:""}${course("CSC-301",18,22)}${course("CSC-305",15,21)}${btn("Log out","role=null;go('login')")}`,
+history:()=>`<h1>History</h1><input placeholder="Search course or date" aria-label="Search" oninput="q=this.value;$('list').innerHTML=rows()"><div class="filters"><select aria-label="Course" onchange="fc=this.value;$('list').innerHTML=rows()"><option value="">Course</option><option>CSC-301</option><option>CSC-305</option></select><select aria-label="Status" onchange="filt=this.value;$('list').innerHTML=rows()"><option value="">All statuses</option><option value="P">Present</option><option value="A">Absent</option></select><select aria-label="Date" onchange="fd=this.value;$('list').innerHTML=rows()"><option value="">Date</option>${hist.map(h=>`<option>${h.d}</option>`).join("")}</select></div><div id="list">${rows()}</div>`,
+correct:()=>{const h=hist[sel];return `<h1>Request correction</h1><div class="card">${h.c}, ${h.d}, ${badge(h.s)}</div><label>Correct status<select id="want"><option value="P">Present</option><option value="L">Late</option><option value="E">Excused</option></select></label><label>Reason (required)<textarea id="why" rows="3"></textarea></label><label>Attach proof (optional)<input type="file"></label>${btn("Submit request","send()","go")} ${btn("Cancel","go('history')")}<h3>After you submit</h3><div class="line"><div>○ Submitted</div><div>○ Under review (within 2 days)</div><div>○ Decision</div></div>`},
+requests:()=>`<h1>My requests</h1>${reqs.map(r=>`<div class="card"><b>${hist[r.i].c}, ${hist[r.i].d}</b><br>Submitted → ${r.state=="Under review"?"<b>Under review by admin</b> → Decision due in 2 days":`Reviewed → <b>${r.state}</b>`}${r.note?`<small>Note: ${esc(r.note)}</small>`:""}</div>`).join("")||'<div class="card">No requests yet. Open History to request a correction.</div>'}`,
+classes:()=>`<h1>Today, Mon</h1><label class="row"><input type="checkbox" style="width:auto" ${priv?"checked":""} onchange="priv=this.checked">Presentation mode (hide percentages)</label><label class="row"><input type="checkbox" style="width:auto" ${offline?"checked":""} onchange="offline=this.checked">Simulate no internet</label><div class="card"><b>CSC-301 A, 8:00, Room 4</b><br>${cancelled?"Cancelled, not counted in totals":done}<div class="row">${cancelled?btn("Undo cancel","cancelled=false;render()"):btn("Take attendance","go('mark')","go")+(done=="Not marked"?btn("Mark cancelled","cancelled=true;render()"):"")}${done=="Not yet sent"?btn("Retry","offline?toast('Still offline'):submit()"):""}</div></div>${[["CSC-305 B","Submitted 2 days ago. Locked: approval needed to edit"],["CSC-101 C","Substitute access until 5 PM"],...subs.map(s=>[esc(s.c),"Substitute: "+esc(s.t)+", until "+esc(s.e)])].map(([a,b])=>`<div class="card"><b>${a}</b><small>${b}</small></div>`).join("")}`,
+mark:()=>{const n=names[idx];return `<h1>CSC-301, Section A</h1><div class="row">${btn("Back","go('classes')")}${btn(cards?"List view":"Card view","cards=!cards;render()")}${btn(pending=="all"?"Confirm: replace marks":"Mark all present","allP()")}${btn("Undo","undo()")}</div>${priv?"<small>Presentation mode on</small>":"<small>Percentages visible to anyone watching</small>"}<br>${cards?`<div class="card">${idx+1} of ${names.length}<div class="center"><small>Roll no. CS-${11+idx}</small><div class="big">${n}</div><div class="logo">☺</div></div>${priv?"":`<small>${70+idx*3}% attendance</small>`}<div class="row">${picks(idx,["P","A"])}${more(idx)}</div><br><div class="row">${btn("Previous",`idx=Math.max(0,idx-1);render()`)}${btn("Skip",`idx=Math.min(names.length-1,idx+1);render()`)}</div></div>`:`<input placeholder="Search name or roll no" aria-label="Search" oninput="q=this.value;$('list').innerHTML=studentRows()"><div id="list">${studentRows()}</div>`}<div class="card sticky">${["P","A","L","E"].map(s=>count(s)+" "+word[s]).join(", ")}<br>${btn("Review and submit",`Object.values(marks).filter(Boolean).length<names.length?toast('Some students are not marked'):go('confirm')`,"go")}</div>`},
+confirm:()=>`<h1>Review before submitting</h1><div class="card">${count("P")} present<br>${names.map((n,i)=>marks[i]!="P"?`CS-${11+i} ${n}: ${badge(marks[i])}<br>`:"").join("")||"No exceptions"}</div>${btn("Submit attendance","submit()","go")} ${btn("Go back","go('mark')")}`,
+review:()=>`<h1>Correction requests</h1>${reqs.map((r,i)=>`<div class="card"><b>Hamza Ali, ${hist[r.i].c}, ${hist[r.i].d}</b><br>${r.state=="Under review"?`Current ${badge(hist[r.i].s)}, requested ${badge(r.want)}`:r.state}<small>Reason: ${esc(r.why)}</small>${r.state=="Under review"?`<input placeholder="Comment (required to reject)" aria-label="Comment" value="${esc(notes[i]||"")}" oninput="notes[${i}]=this.value"><div class="row">${btn(pending=="ok"+i?"Confirm approval":"Approve",`decide(${i},true)`,"go")}${btn("Reject",`decide(${i},false)`)}</div>`:""}</div>`).join("")||'<div class="card">No requests yet. Submit one as a student first.</div>'}`,
+reports:()=>`<h1>Reports</h1><div class="card"><label>Department<select><option>Computer Science</option></select></label><label>Course<select><option>CSC-301</option></select></label><label>From<input type="date" value="${from}" onchange="from=this.value;preview=false"></label><label>To<input type="date" value="${to}" onchange="to=this.value;preview=false"></label><label class="row"><input type="checkbox" style="width:auto" ${below?"checked":""} onchange="below=this.checked">Below minimum only</label><p class="warn">⚠ 3 sessions are unmarked and excluded ${btn("View","toast('Unmarked: 3 Dec, 10 Dec, 14 Dec')")}</p>${btn("Generate preview","if(!from||!to||from>to){preview=false;render();toast('Start date must be before end date')}else{preview=true;render()}","go")}</div>${preview?table(["Roll no","Name","Held","Attended","%"],names.map((n,i)=>[n,i,14+i]).filter(x=>!below||x[2]/22<.75).map(([n,i,a])=>`<tr><td>CS-${11+i}</td><td>${n}</td><td>22</td><td>${a}</td><td>${Math.round(a/.22)}%</td></tr>`).join(""))+`<small>Generated on ${new Date().toLocaleString()}</small>${btn("Export PDF","toast('Export is simulated in this prototype')")} ${btn("Export Excel","toast('Export is simulated in this prototype')")}`:""}`,
+access:()=>`<h1>Class access</h1><div class="card"><label>Substitute teacher<input id="t"></label><label>Class<select id="c"><option>CSC-210 A</option><option>CSC-301 A</option></select></label><label>Start time<input id="s" type="time"></label><label>End time<input id="e" type="time"></label>${btn("Grant access","grant()","go")}</div>${table(["Teacher","Class","Expires",""],subs.map((s,i)=>`<tr><td>${esc(s.t)}</td><td>${s.c}</td><td>${s.e}</td><td>${btn("Revoke",`subs.splice(${i},1);render()`)}</td></tr>`).join(""))}`};
+function grant(){const t=$("t").value.trim(),s=$("s").value,e=$("e").value;if(!t||!s||!e||e<=s){toast("Enter a name and a valid start and end time");return}subs.push({t,c:$("c").value,e});render();toast("Access granted")}
+function render(){const a=$("app");a.className=["review","reports","access"].includes(view)?"wide":"";const b=screens[view]();if(a.className){a.innerHTML=`<div class="side">${nav()}<div>${b}</div></div>`}else a.innerHTML=b+(role=="student"?nav().replace("<nav>",'<nav class="tabs">').replace(/<button[^>]*>Log out<\/button>/,""):role=="teacher"?btn("Log out","role=null;go('login')"):"")}
+render();
+</script></body></html>
